@@ -106,7 +106,7 @@ action :add do
     unless db_redborder_secrets.to_hash.empty?
       database_name = db_redborder_secrets['database']
       username = db_redborder_secrets['username']
-      password = db_redborder_secrets['pass']
+      password = openbao ? OpenBao.ref('db_redborder', 'pass') : db_redborder_secrets['pass']
       port = db_redborder_secrets['port']
       host = db_redborder_secrets['hostname']
     end
@@ -648,15 +648,33 @@ action :add do
         notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
       end
 
-      template "#{pipelines_dir}/scanner/02_postgrescve.conf" do
-        source 'scanner_postgrescve.conf.erb'
-        owner user
-        group user
-        mode '0644'
-        ignore_failure true
-        cookbook 'logstash'
-        variables(username: username, password: password, port: port, host: host, database_name: database_name)
-        notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+      if openbao
+        openbao_secret_file 'logstash-scanner-postgrescve' do
+          source 'scanner_postgrescve.conf.erb'
+          cookbook 'logstash'
+          variables(username: username, password: password, port: port, host: host, database_name: database_name)
+          destination '/run/rb-secrets/logstash/scanner-postgrescve.conf'
+          owner 'root'
+          group user
+          mode '0640'
+          unit 'logstash'
+        end
+
+        link "#{pipelines_dir}/scanner/02_postgrescve.conf" do
+          to '/run/rb-secrets/logstash/scanner-postgrescve.conf'
+          notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+        end
+      else
+        template "#{pipelines_dir}/scanner/02_postgrescve.conf" do
+          source 'scanner_postgrescve.conf.erb'
+          owner user
+          group user
+          mode '0644'
+          ignore_failure true
+          cookbook 'logstash'
+          variables(username: username, password: password, port: port, host: host, database_name: database_name)
+          notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+        end
       end
 
       template "#{pipelines_dir}/scanner/03_check_license.conf" do
@@ -976,17 +994,36 @@ action :add do
 
     # Rbwindow pipelines
     if is_manager
-      template "#{pipelines_dir}/rbwindow/00_input.conf" do
-        source 'rbwindow_00_input.conf.erb'
-        owner user
-        group user
-        mode '0644'
-        ignore_failure true
-        cookbook 'logstash'
-        retries 2
-        variables(memcached_server: memcached_server, database_name: database_name, host: host,
-                  password: password, user: username, port: port)
-        notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+      if openbao
+        openbao_secret_file 'logstash-rbwindow-input' do
+          source 'rbwindow_00_input.conf.erb'
+          cookbook 'logstash'
+          variables(memcached_server: memcached_server, database_name: database_name, host: host,
+                    password: password, user: username, port: port)
+          destination '/run/rb-secrets/logstash/rbwindow-input.conf'
+          owner 'root'
+          group user
+          mode '0640'
+          unit 'logstash'
+        end
+
+        link "#{pipelines_dir}/rbwindow/00_input.conf" do
+          to '/run/rb-secrets/logstash/rbwindow-input.conf'
+          notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+        end
+      else
+        template "#{pipelines_dir}/rbwindow/00_input.conf" do
+          source 'rbwindow_00_input.conf.erb'
+          owner user
+          group user
+          mode '0644'
+          ignore_failure true
+          cookbook 'logstash'
+          retries 2
+          variables(memcached_server: memcached_server, database_name: database_name, host: host,
+                    password: password, user: username, port: port)
+          notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+        end
       end
 
       template "#{pipelines_dir}/rbwindow/99_output.conf" do
