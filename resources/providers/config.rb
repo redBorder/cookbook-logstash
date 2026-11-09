@@ -37,7 +37,13 @@ action :add do
     redis_hosts = new_resource.redis_hosts
     redis_port = new_resource.redis_port
     redis_secrets = new_resource.redis_secrets
-    redis_password = redis_secrets['pass'] unless redis_secrets.empty?
+    openbao = new_resource.openbao
+    # With OpenBao the pipelines are agent templates: the agent puts the password in, in /run only
+    redis_password = if openbao
+                       '{{ with secret "secret/data/redis" }}{{ .Data.data.pass }}{{ end }}'
+                     else
+                       redis_secrets['pass'] unless redis_secrets.empty?
+                     end
     s3_malware_secrets = new_resource.s3_malware_secrets
     clamscan_enabled = new_resource.clamscan_enabled
     cdomain = new_resource.cdomain
@@ -250,18 +256,39 @@ action :add do
         action :delete
       end
 
-      template "#{pipelines_dir}/vault/08_incident_enrichment.conf" do
-        source 'vault_incident_enrichment.conf.erb'
-        owner user
-        group user
-        mode '0644'
-        ignore_failure true
-        cookbook 'logstash'
-        variables(vault_incidents_priority_filter: vault_incidents_priority_filter,
-                  redis_hosts: redis_hosts,
-                  redis_port: redis_port,
-                  redis_password: redis_password)
-        notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+      if openbao
+        openbao_secret_file 'logstash-vault-incident-enrichment' do
+          source 'vault_incident_enrichment.conf.erb'
+          cookbook 'logstash'
+          variables(vault_incidents_priority_filter: vault_incidents_priority_filter,
+                    redis_hosts: redis_hosts,
+                    redis_port: redis_port,
+                    redis_password: redis_password)
+          destination '/run/rb-secrets/logstash/vault-incident-enrichment.conf'
+          owner 'root'
+          group user
+          mode '0640'
+          unit 'logstash'
+        end
+
+        link "#{pipelines_dir}/vault/08_incident_enrichment.conf" do
+          to '/run/rb-secrets/logstash/vault-incident-enrichment.conf'
+          notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+        end
+      else
+        template "#{pipelines_dir}/vault/08_incident_enrichment.conf" do
+          source 'vault_incident_enrichment.conf.erb'
+          owner user
+          group user
+          mode '0644'
+          ignore_failure true
+          cookbook 'logstash'
+          variables(vault_incidents_priority_filter: vault_incidents_priority_filter,
+                    redis_hosts: redis_hosts,
+                    redis_port: redis_port,
+                    redis_password: redis_password)
+          notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+        end
       end
 
       template "#{pipelines_dir}/vault/09_check_license.conf" do
@@ -1148,18 +1175,39 @@ action :add do
         only_if { ::File.exist?('/etc/logstash/pipelines/intrusion/05_incident_enrichment.conf') }
       end
 
-      template "#{pipelines_dir}/intrusion/06_incident_enrichment.conf" do
-        source 'intrusion_incident_enrichment.conf.erb'
-        owner user
-        group user
-        mode '0644'
-        ignore_failure true
-        cookbook 'logstash'
-        variables(intrusion_incidents_priority_filter: intrusion_incidents_priority_filter,
-                  redis_hosts: redis_hosts,
-                  redis_port: redis_port,
-                  redis_password: redis_password)
-        notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+      if openbao
+        openbao_secret_file 'logstash-intrusion-incident-enrichment' do
+          source 'intrusion_incident_enrichment.conf.erb'
+          cookbook 'logstash'
+          variables(intrusion_incidents_priority_filter: intrusion_incidents_priority_filter,
+                    redis_hosts: redis_hosts,
+                    redis_port: redis_port,
+                    redis_password: redis_password)
+          destination '/run/rb-secrets/logstash/intrusion-incident-enrichment.conf'
+          owner 'root'
+          group user
+          mode '0640'
+          unit 'logstash'
+        end
+
+        link "#{pipelines_dir}/intrusion/06_incident_enrichment.conf" do
+          to '/run/rb-secrets/logstash/intrusion-incident-enrichment.conf'
+          notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+        end
+      else
+        template "#{pipelines_dir}/intrusion/06_incident_enrichment.conf" do
+          source 'intrusion_incident_enrichment.conf.erb'
+          owner user
+          group user
+          mode '0644'
+          ignore_failure true
+          cookbook 'logstash'
+          variables(intrusion_incidents_priority_filter: intrusion_incidents_priority_filter,
+                    redis_hosts: redis_hosts,
+                    redis_port: redis_port,
+                    redis_password: redis_password)
+          notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+        end
       end
 
       template "#{pipelines_dir}/intrusion/07_threat_intelligence.conf" do
@@ -1491,19 +1539,41 @@ action :add do
         notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
       end
 
-      template "#{pipelines_dir}/ips/98_incident_enrichment.conf" do
-        source 'ips_98_incident_enrichment.conf.erb'
-        owner user
-        group user
-        mode '0644'
-        ignore_failure true
-        cookbook 'logstash'
-        variables(malware_score_threshold: malware_score_threshold,
-                  malware_incidents_priority: malware_incidents_priority,
-                  redis_hosts: redis_hosts,
-                  redis_port: redis_port,
-                  redis_password: redis_password)
-        notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+      if openbao
+        openbao_secret_file 'logstash-ips-incident-enrichment' do
+          source 'ips_98_incident_enrichment.conf.erb'
+          cookbook 'logstash'
+          variables(malware_score_threshold: malware_score_threshold,
+                    malware_incidents_priority: malware_incidents_priority,
+                    redis_hosts: redis_hosts,
+                    redis_port: redis_port,
+                    redis_password: redis_password)
+          destination '/run/rb-secrets/logstash/ips-incident-enrichment.conf'
+          owner 'root'
+          group user
+          mode '0640'
+          unit 'logstash'
+        end
+
+        link "#{pipelines_dir}/ips/98_incident_enrichment.conf" do
+          to '/run/rb-secrets/logstash/ips-incident-enrichment.conf'
+          notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+        end
+      else
+        template "#{pipelines_dir}/ips/98_incident_enrichment.conf" do
+          source 'ips_98_incident_enrichment.conf.erb'
+          owner user
+          group user
+          mode '0644'
+          ignore_failure true
+          cookbook 'logstash'
+          variables(malware_score_threshold: malware_score_threshold,
+                    malware_incidents_priority: malware_incidents_priority,
+                    redis_hosts: redis_hosts,
+                    redis_port: redis_port,
+                    redis_password: redis_password)
+          notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+        end
       end
 
       template "#{pipelines_dir}/ips/99_output.conf" do
