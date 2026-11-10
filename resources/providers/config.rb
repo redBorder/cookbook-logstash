@@ -1485,17 +1485,37 @@ action :add do
       end
 
       # Yara
-      template "#{pipelines_dir}/malware/40_yara.conf" do
-        source 'malware_40_yara.conf.erb'
-        owner user
-        group user
-        mode '0644'
-        ignore_failure true
-        cookbook 'logstash'
-        variables(access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
-                  secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
-                  cdomain: cdomain)
-        notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+      if openbao
+        openbao_secret_file 'logstash-malware-yara' do
+          source 'malware_40_yara.conf.erb'
+          cookbook 'logstash'
+          variables(access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
+                    secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
+                    cdomain: cdomain)
+          destination '/run/rb-secrets/logstash/malware-yara.conf'
+          owner 'root'
+          group user
+          mode '0640'
+          unit 'logstash'
+        end
+
+        link "#{pipelines_dir}/malware/40_yara.conf" do
+          to '/run/rb-secrets/logstash/malware-yara.conf'
+          notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+        end
+      else
+        template "#{pipelines_dir}/malware/40_yara.conf" do
+          source 'malware_40_yara.conf.erb'
+          owner user
+          group user
+          mode '0644'
+          ignore_failure true
+          cookbook 'logstash'
+          variables(access_key_id: s3_malware_secrets['s3_malware_access_key_id'],
+                    secret_access_key: s3_malware_secrets['s3_malware_secret_key_id'],
+                    cdomain: cdomain)
+          notifies :restart, 'service[logstash]', :delayed unless node['redborder']['leader_configuring']
+        end
       end
 
       # Fuzzy
