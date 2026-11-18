@@ -36,7 +36,6 @@ action :add do
     redis_port = new_resource.redis_port
     redis_secrets = new_resource.redis_secrets
     openbao = new_resource.openbao
-    # With OpenBao the pipelines are agent templates: the agent puts the password in, in /run only
     redis_password = if openbao
                        '{{ with secret "secret/data/redis" }}{{ .Data.data.pass }}{{ end }}'
                      else
