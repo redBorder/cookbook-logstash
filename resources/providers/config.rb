@@ -32,7 +32,7 @@ action :add do
     is_manager = is_manager?
     redis_hosts = new_resource.redis_hosts
     redis_port = new_resource.redis_port
-    redis_password = '{{ with secret "secret/data/redis" }}{{ .Data.data.pass }}{{ end }}'
+    redis_password = OpenBao.ref('redis', 'pass')
     s3_malware_secrets = new_resource.s3_malware_secrets
     clamscan_enabled = new_resource.clamscan_enabled
     cdomain = new_resource.cdomain
